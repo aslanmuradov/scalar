@@ -1,6 +1,10 @@
 import { parseMimeType } from '@scalar/helpers/http/mime-type'
 import { getResolvedRef, mergeSiblingReferences } from '@scalar/workspace-store/helpers/get-resolved-ref'
-import type { EncodingObject, ResponseObject } from '@scalar/workspace-store/schemas/v3.2/strict/openapi-document'
+import type {
+  EncodingObject,
+  ResponseObject,
+  ServerObject,
+} from '@scalar/workspace-store/schemas/v3.2/strict/openapi-document'
 import type { ListItem, RootContent } from 'mdast'
 
 import type { DocumentExamples } from './document-examples'
@@ -116,6 +120,33 @@ export const renderEncoding = async (
 
 const formatValue = (value: unknown): string => (typeof value === 'string' ? value : (JSON.stringify(value) ?? ''))
 
+export const renderServerDetails = async (
+  server: ServerObject,
+  description: DescriptionParser,
+): Promise<ListItem['children']> => {
+  const blocks = (await description(server.description)) as ListItem['children']
+  const variables = Object.entries(server.variables ?? {})
+  if (variables.length) {
+    blocks.push(
+      list(
+        await Promise.all(
+          variables.map(async ([name, variable]) =>
+            item(
+              paragraph(
+                text(`${name}: `),
+                inlineCode(variable.default),
+                ...(variable.enum?.length ? [text(', possible values: '), inlineCode(variable.enum.join(', '))] : []),
+              ),
+              ...((await description(variable.description)) as ListItem['children']),
+            ),
+          ),
+        ),
+      ),
+    )
+  }
+  return blocks
+}
+
 /** Render response link expressions as literal values, without evaluating them. */
 export const renderResponseLinks = async (
   links: ResponseObject['links'],
@@ -151,7 +182,10 @@ export const renderResponseLinks = async (
       blocks.push(paragraph(strong(text('Request body:')), text(' '), inlineCode(formatValue(link.requestBody))))
     }
     if (link.server) {
-      blocks.push(paragraph(strong(text('Server:')), text(' '), inlineCode(link.server.url)))
+      blocks.push(
+        paragraph(strong(text('Server:')), text(' '), inlineCode(link.server.url)),
+        ...(await renderServerDetails(link.server, description)),
+      )
     }
     entries.push(item(...blocks))
   }

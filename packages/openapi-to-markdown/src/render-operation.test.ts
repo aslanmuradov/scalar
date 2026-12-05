@@ -49,6 +49,52 @@ const page = async (options: OpenApiRenderOptions = { operation: { path: '/tunne
   await createMarkdownFromOpenApi(document, options)
 
 describe('render-operation', () => {
+  it('retains the server variable choices for a linked operation', async () => {
+    const markdown = await createMarkdownFromOpenApi(
+      {
+        openapi: '3.1.2',
+        info: { title: 'Orders', version: '1' },
+        paths: {
+          '/orders': {
+            post: {
+              responses: {
+                201: {
+                  description: 'Created',
+                  links: {
+                    readOrder: {
+                      operationId: 'readOrder',
+                      parameters: { orderId: '$response.body#/id' },
+                      server: {
+                        url: 'https://{region}.example.com',
+                        description: 'The server that processed the order.',
+                        variables: {
+                          region: { default: 'eu', enum: ['eu', 'us'], description: 'Choose the order **region**.' },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          '/orders/{orderId}': {
+            get: {
+              operationId: 'readOrder',
+              parameters: [{ name: 'orderId', in: 'path', required: true, schema: { type: 'string' } }],
+              responses: { 200: { description: 'Order details' } },
+            },
+          },
+        },
+      },
+      { operation: { path: '/orders', method: 'post' } },
+    )
+
+    expect(markdown).toContain('**Server:** `https://{region}.example.com`')
+    expect(markdown).toContain('The server that processed the order.')
+    expect(markdown).toContain('region: `eu`, possible values: `eu, us`')
+    expect(markdown).toContain('Choose the order **region**.')
+  })
+
   it.each(['3.0.4', '3.1.2', '3.2.1'])('retains empty server overrides on selected pages in %s', async (openapi) => {
     const input = {
       openapi,

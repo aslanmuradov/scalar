@@ -16,7 +16,7 @@ import type { DocumentExamples } from './document-examples'
 import { describe, field, heading, inlineCode, item, link, list, paragraph, strong, text } from './markdown-nodes'
 import type { DescriptionParser } from './parse-description'
 import { renderExamples } from './render-examples'
-import { renderEncoding, renderHeaders, renderResponseLinks } from './render-operation-details'
+import { renderEncoding, renderHeaders, renderResponseLinks, renderServerDetails } from './render-operation-details'
 import type { SchemaRenderer } from './render-schema'
 import { renderSecurity } from './render-security'
 
@@ -146,32 +146,7 @@ export const renderOperation = async (
     // An explicit empty server array overrides inherited servers with the OAS default `/`.
     const effectiveServers: NonNullable<OperationObject['servers']> = servers?.length ? servers : [{ url: '/' }]
     for (const server of effectiveServers) {
-      const blocks: ListItem['children'] = [
-        paragraph(inlineCode(server.url)),
-        ...((await description(server.description)) as ListItem['children']),
-      ]
-      const variables = Object.entries(server.variables ?? {})
-      if (variables.length) {
-        blocks.push(
-          list(
-            await Promise.all(
-              variables.map(async ([name, variable]) =>
-                item(
-                  paragraph(
-                    text(`${name}: `),
-                    inlineCode(variable.default),
-                    ...(variable.enum?.length
-                      ? [text(', possible values: '), inlineCode(variable.enum.join(', '))]
-                      : []),
-                  ),
-                  ...((await description(variable.description)) as ListItem['children']),
-                ),
-              ),
-            ),
-          ),
-        )
-      }
-      serverItems.push(item(...blocks))
+      serverItems.push(item(paragraph(inlineCode(server.url)), ...(await renderServerDetails(server, description))))
     }
     nodes.push(list(serverItems))
   }
